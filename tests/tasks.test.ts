@@ -35,3 +35,12 @@ test("skills and the fake web are available to tasks", async () => {
   const r = await runTask(task("skill-weather"), model);
   expect(r.success).toBe(true);
 });
+
+test("Mac tasks run against the fake Mac and check what was written", async () => {
+  const { MAC_TASKS } = await import("../eval/tasks/tasks.ts");
+  const draft = MAC_TASKS.find((t) => t.id === "mac-mail-draft")!;
+  const call = { name: "mail_draft", arguments: JSON.stringify({ to: ["priya@example.com"], subject: "Slides", body: "The slides are ready." }) };
+  expect((await runTask(draft, new ScriptedModel([{ calls: [call] }, { text: "Drafted." }]), { mac: true })).success).toBe(true);
+  // Without the Mac tools turned on, the same call fails.
+  expect((await runTask(draft, new ScriptedModel([{ calls: [call] }, { text: "Drafted." }]))).success).toBe(false);
+});

@@ -1,0 +1,6 @@
+# qwen2.5:7b with a 16K context window instead of Ollama's 4K default.
+# Same weights (no extra download or disk space); the KV cache needs ~1 GB more RAM.
+#   ollama create qwen2.5:7b-16k -f models/qwen2.5-7b-16k.Modelfile
+# Then set "llm": { "model": "qwen2.5:7b-16k" } and "agent": { "contextTokens": 16384 }.
+FROM qwen2.5:7b
+PARAMETER num_ctx 16384

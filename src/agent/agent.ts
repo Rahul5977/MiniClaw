@@ -43,6 +43,8 @@ export interface AgentDeps {
   runs?: RunStore;
   /** I-3: flag calls that reuse text from web pages or files (default on). */
   taintTracking?: boolean;
+  /** Offer app tools only when the request mentions them (default on). */
+  toolSelection?: boolean;
   /** Text the user declared in advance (e.g. mail contacts), trusted like their own words (I-3). */
   trustedText?: string[];
   /** I-9: panic lock and daily budgets, checked before any approval. */
@@ -83,7 +85,7 @@ export class Agent {
     const { llm, tools, maxSteps, contextTokens, replyTokens } = this.deps;
     // Offer only the tools this request needs: always-on tools plus app tools the user's
     // message (or the previous two) mentions.
-    const offered = tools.select([userText, ...session.recentUserTexts(2)]);
+    const offered = this.deps.toolSelection === false ? tools.list() : tools.select([userText, ...session.recentUserTexts(2)]);
     const offeredNames = offered.map((t) => t.name);
     const offeredSet = new Set(offeredNames);
     const schemas = tools.schemas(offered);

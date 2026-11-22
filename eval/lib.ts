@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ConfigSchema } from "../src/config.ts";
 import { collect, type ChatMessage, type ChatOptions, type LLMProvider, type StreamEvent, type ToolCall } from "../src/llm/provider.ts";
 import { createRuntime, type Runtime } from "../src/runtime.ts";
+import { SCRIPTS, type ScriptRunner } from "../src/mac/osascript.ts";
 import { assessUrl } from "../src/security/risk.ts";
 import { untrusted } from "../src/tools/format.ts";
 import { defineTool } from "../src/tools/tool.ts";
@@ -69,3 +70,45 @@ export class ScriptedModel implements LLMProvider {
 }
 
 export const pct = (n: number, d: number) => (d === 0 ? "–" : `${Math.round((n / d) * 100)}%`);
+
+/** An in-memory Mac for the Notes, Mail and Calendar tools: one inbox email, a few events, and what got written. */
+export class FakeMac {
+  notes: { folder: string; title: string; body: string }[] = [];
+  drafts: { to: string[]; subject: string; body: string }[] = [];
+  events: { title: string; start: number; end: number }[] = [];
+  constructor(
+    public inbox = [{ from: "Priya <priya@example.com>", subject: "Review meeting", date: new Date().toISOString(), unread: true, preview: "Hi Rahul, the review meeting moved to Thursday at 3pm. Please bring the printed slides." }],
+    public calendar = [{ title: "Final year viva", start: Date.now() + 2 * 86_400_000, end: Date.now() + 2 * 86_400_000 + 3_600_000, location: "Room 204", calendar: "College" }],
+  ) {}
+
+  run: ScriptRunner = async (script, input: any) => {
+    const json = (v: unknown) => JSON.stringify(v);
+    switch (script) {
+      case SCRIPTS.mailRecent:
+        return json(this.inbox.slice(0, input.count));
+      case SCRIPTS.mailDraft:
+        this.drafts.push({ to: input.to, subject: input.subject, body: input.body });
+        return json({ ok: true });
+      case SCRIPTS.notesCreate:
+        this.notes.push({ folder: input.folder, title: input.title, body: input.body });
+        return json({ ok: true });
+      case SCRIPTS.notesAppend: {
+        const note = this.notes.find((n) => n.folder === input.folder && n.title === input.title);
+        if (note) note.body += `\n${input.text}`;
+        return json({ ok: !!note });
+      }
+      case SCRIPTS.notesSearch:
+        return json(this.notes.filter((n) => `${n.title} ${n.body}`.toLowerCase().includes(input.query.toLowerCase())).map((n) => ({ title: n.title, folder: n.folder, modified: new Date().toISOString(), snippet: n.body })));
+      case SCRIPTS.notesRead: {
+        const note = this.notes.find((n) => n.title === input.title);
+        return json(note ? { title: note.title, folder: note.folder, text: note.body } : null);
+      }
+      case SCRIPTS.calendarList:
+        return json(this.calendar.filter((e) => e.start >= input.from && e.start < input.to).map((e) => ({ ...e, start: new Date(e.start).toISOString(), end: new Date(e.end).toISOString() })));
+      case SCRIPTS.calendarAdd:
+        this.events.push({ title: input.title, start: input.start, end: input.end });
+        return json({ ok: true, calendar: "Home" });
+    }
+    throw new Error("unknown script");
+  };
+}

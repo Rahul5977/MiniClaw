@@ -140,6 +140,7 @@ export async function createRuntime(config: Config, llm: LLMProvider): Promise<R
         runs,
         taintTracking: config.security.taintTracking,
         trustedText: config.mac.enabled ? config.mac.mailContacts : [],
+        toolSelection: config.agent.toolSelection,
         workspace,
         maxSteps: config.agent.maxSteps,
         contextTokens: config.agent.contextTokens,

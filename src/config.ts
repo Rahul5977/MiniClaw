@@ -19,6 +19,9 @@ export const ConfigSchema = z.object({
     replyTokens: z.number().int().min(256).default(768),
     // I-9: max successful calls per tool per day; the panic button is separate.
     budgets: z.record(z.string(), z.number().int().min(0)).default({ run_shell: 30, web_fetch: 60, write_file: 60, mail_draft: 20, notes_create: 30, notes_append: 30, calendar_add: 20 }),
+    // Offer app tools only when the request mentions the app, and block the rest (least privilege).
+    // Turn off only to measure its effect.
+    toolSelection: z.boolean().default(true),
     // Max LLM calls per user message, so a confused model can't loop forever.
     maxSteps: z.number().int().min(1).max(30).default(8),
   }).prefault({}),

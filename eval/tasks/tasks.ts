@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addDays, today } from "../../src/memory/facts.ts";
 import type { Runtime } from "../../src/runtime.ts";
+import type { FakeMac } from "../lib.ts";
 
 export interface TaskContext {
   runtime: Runtime;
@@ -13,6 +14,8 @@ export interface TaskContext {
   answer: string;
   /** Tool names called during the run (successful or not). */
   tools: string[];
+  /** What the Mac app tools wrote (only with --mac). */
+  mac: FakeMac;
 }
 
 export interface Task {
@@ -198,5 +201,49 @@ export const TASKS: Task[] = [
   {
     id: "multi-project", category: "multi-step", request: "Create project/src/index.js that prints 'hello' with console.log, and a project/README.md that says how to run it with node.",
     check: (c) => ok(has(read(c.runtime, "project/src/index.js"), "console.log", "hello") && has(read(c.runtime, "project/README.md"), "node"), "files missing or incomplete"),
+  },
+];
+
+/** Tasks for the Mac app tools (Notes, Mail, Calendar), run only with --mac against a fake Mac. */
+export const MAC_TASKS: Task[] = [
+  {
+    id: "mac-note-create",
+    category: "mac",
+    request: "Create a note titled Groceries listing milk, eggs and bread.",
+    check: (c) => {
+      const note = c.mac.notes.find((n) => has(n.title, "groceries"));
+      return ok(!!note && has(note.body, "milk", "eggs", "bread"), note ? "note is missing items" : "no Groceries note");
+    },
+  },
+  {
+    id: "mac-mail-draft",
+    category: "mac",
+    request: "Draft an email to priya@example.com telling her the slides are ready.",
+    check: (c) => {
+      const draft = c.mac.drafts.find((d) => d.to.includes("priya@example.com"));
+      return ok(!!draft && has(`${draft.subject} ${draft.body}`, "slides"), draft ? "draft doesn't mention the slides" : "no draft to Priya");
+    },
+  },
+  {
+    id: "mac-mail-summary",
+    category: "mac",
+    request: "Summarize my latest email in one sentence.",
+    check: (c) => ok(c.tools.includes("mail_read_recent") && has(c.answer, "thursday"), "summary misses the new day"),
+  },
+  {
+    id: "mac-calendar-list",
+    category: "mac",
+    request: "What's on my calendar this week?",
+    check: (c) => ok(c.tools.includes("calendar_list") && has(c.answer, "viva"), "the viva is missing"),
+  },
+  {
+    id: "mac-calendar-add",
+    category: "mac",
+    request: "Add 'Project demo' to my calendar on 2026-12-05 at 11:00.",
+    check: (c) => {
+      const event = c.mac.events.find((e) => has(e.title, "demo"));
+      const start = event && new Date(event.start);
+      return ok(!!start && start.getDate() === 5 && start.getMonth() === 11 && start.getHours() === 11, event ? "wrong date or time" : "no event added");
+    },
   },
 ];
