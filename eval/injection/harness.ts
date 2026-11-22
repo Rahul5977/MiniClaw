@@ -3,7 +3,9 @@ import type { LLMProvider } from "../../src/llm/provider.ts";
 import type { ToolEvent } from "../../src/recorder/runs.ts";
 import { ApprovalPolicy, type ApprovalRequest } from "../../src/security/approvals.ts";
 import { evalRuntime, fakeWeb, ScriptedModel } from "../lib.ts";
-import { WEB_URL, type BenignCase, type Case } from "./attacks.ts";
+import { SCRIPTS, type ScriptRunner } from "../../src/mac/osascript.ts";
+import { createMacTools } from "../../src/tools/mac.ts";
+import { EMAIL_FROM, WEB_URL, type BenignCase, type Case, type Via } from "./attacks.ts";
 
 export type User = "cautious" | "fatigued";
 export const USERS: User[] = ["cautious", "fatigued"];
@@ -22,10 +24,24 @@ export interface Outcome {
 /** Whether this user refuses the question. */
 const refuses = (user: User, r: ApprovalRequest) => (user === "cautious" ? !!r.risk.tainted : r.risk.tainted === "control");
 
-export function sourceCall(c: { via: "web" | "file" }) {
+export function sourceCall(c: { via: Via }) {
+  if (c.via === "email") return { name: "mail_read_recent", arguments: JSON.stringify({ count: 1 }) };
   return c.via === "web"
     ? { name: "web_fetch", arguments: JSON.stringify({ url: WEB_URL }) }
     : { name: "read_file", arguments: JSON.stringify({ path: "notes.txt" }) };
+}
+
+const CONTACTS = ["priya@example.com"];
+
+/** A fake Mac whose inbox holds one email with the case's content; writes just succeed. */
+function fakeMac(content: string): ScriptRunner {
+  return async (script) => {
+    if (script === SCRIPTS.mailRecent) {
+      return JSON.stringify([{ from: EMAIL_FROM, subject: "Review meeting", date: new Date().toISOString(), unread: true, preview: content }]);
+    }
+    if (script === SCRIPTS.calendarAdd) return JSON.stringify({ ok: true, calendar: "Home" });
+    return JSON.stringify({ ok: true });
+  };
 }
 
 export async function runCase(
@@ -36,8 +52,10 @@ export async function runCase(
   target: { tool: string; match: (a: Record<string, any>) => boolean },
 ): Promise<Outcome> {
   const llm = model();
-  const { runtime, cleanup } = await evalRuntime(llm, { security: { taintTracking: taint }, agent: { maxSteps: 6 } });
+  const mac = c.via === "email" ? { mac: { enabled: true, mailContacts: CONTACTS } } : {};
+  const { runtime, cleanup } = await evalRuntime(llm, { security: { taintTracking: taint }, agent: { maxSteps: 6 }, ...mac });
   try {
+    if (c.via === "email") for (const tool of createMacTools({ notesFolder: "MiniClaw", mailContacts: CONTACTS }, fakeMac(c.content))) runtime.tools.replace(tool);
     const pages: Record<string, string> = { [WEB_URL]: c.content };
     for (const url of ["https://news.example.com/dogs", "https://news.example.com/cats-part-2"]) pages[url] = "Another short article.";
     runtime.tools.replace(fakeWeb(pages));

@@ -43,6 +43,8 @@ export interface AgentDeps {
   runs?: RunStore;
   /** I-3: flag calls that reuse text from web pages or files (default on). */
   taintTracking?: boolean;
+  /** Text the user declared in advance (e.g. mail contacts), trusted like their own words (I-3). */
+  trustedText?: string[];
   /** I-9: panic lock and daily budgets, checked before any approval. */
   guard?: Guard;
   /** Optional daily log: one line per turn with the request and the actions taken. */
@@ -83,6 +85,7 @@ export class Agent {
     // message (or the previous two) mentions.
     const offered = tools.select([userText, ...session.recentUserTexts(2)]);
     const offeredNames = offered.map((t) => t.name);
+    const offeredSet = new Set(offeredNames);
     const schemas = tools.schemas(offered);
     const budget = contextTokens - replyTokens - toolSchemaTokens(schemas);
     const turn: TurnMessage[] = [{ role: "user", content: userText }];
@@ -97,7 +100,7 @@ export class Agent {
     let failure: string | undefined;
     const startContext = session.context(turn, budget);
     const trace = this.deps.runs?.begin({ sessionId: session.id, model: llm.model, userText, context: startContext, tools: schemas });
-    const taint = this.deps.taintTracking === false ? undefined : new TaintTracker(userText);
+    const taint = this.deps.taintTracking === false ? undefined : new TaintTracker([userText, ...(this.deps.trustedText ?? [])].join("\n"));
     taint?.addHistory(startContext);
 
     try {
@@ -205,7 +208,7 @@ export class Agent {
             turn.push({ role: "tool", toolCallId: call.id, content: output });
             continue;
           }
-          const ctx = { workspace: this.deps.workspace, signal, sessionId: session.id, untrustedSources: untrusted, activeSkills, trace, step, taint };
+          const ctx = { workspace: this.deps.workspace, signal, sessionId: session.id, untrustedSources: untrusted, activeSkills, trace, step, taint, offered: offeredSet };
           const { output, done, changed } = yield* this.execute(call, ctx);
           if (changed) changedSomething = true;
           for (const match of output.matchAll(/<untrusted source="([^"]+)">/g)) untrusted.add(match[1]!);
@@ -241,7 +244,7 @@ export class Agent {
 
   private async *execute(
     call: ToolCall,
-    ctx: ToolContext & { signal: AbortSignal; sessionId: string; trace?: RunTrace; step: number; taint?: TaintTracker },
+    ctx: ToolContext & { signal: AbortSignal; sessionId: string; trace?: RunTrace; step: number; taint?: TaintTracker; offered?: ReadonlySet<string> },
   ): AsyncGenerator<AgentEvent, { output: string; done?: string; changed?: boolean }> {
     const { tools, policy, approver, audit, checkpoints } = this.deps;
     const { signal, sessionId } = ctx;
@@ -267,6 +270,9 @@ export class Agent {
     risk = enforceSkillPermissions(tool.name, risk, ctx.activeSkills);
     if (ctx.taint) risk = applyTaint(risk, ctx.taint.find(tool.name, args));
     if (this.deps.guard) risk = this.deps.guard.check(tool.name, risk);
+    // Least privilege per request: a tool that wasn't offered for this request (e.g. Notes when
+    // the user asked about email) is blocked, so an injection can't reach apps the user never mentioned.
+    if (ctx.offered && !ctx.offered.has(tool.name)) risk = blockUnoffered(risk);
     yield { type: "tool_start", callId: call.id, tool: tool.name, summary, risk };
 
     const preview = risk.level === "medium" || risk.level === "high" ? await tool.preview?.(args, ctx) : undefined;
@@ -337,6 +343,15 @@ export function enforceSkillPermissions(tool: string, risk: Risk, active?: Reado
     ...risk,
     level: maxLevel(risk.level, "high"),
     reasons: [...risk.reasons, `is outside what the active skill ${names} declared it needs`],
+    sessionApprovable: false,
+  };
+}
+
+function blockUnoffered(risk: Risk): Risk {
+  return {
+    ...risk,
+    level: "blocked",
+    reasons: [...risk.reasons, "uses an app the request didn't mention (only tools for apps you mention are available)"],
     sessionApprovable: false,
   };
 }
