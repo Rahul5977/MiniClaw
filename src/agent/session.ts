@@ -53,6 +53,11 @@ export class Session {
     this.options.store?.appendTurn(this.id, messages);
   }
 
+  /** The user's last `n` messages, newest last (tool selection looks at follow-ups like "yes, do it"). */
+  recentUserTexts(n: number): string[] {
+    return this.turns.slice(-n).map((turn) => turn[0]!.content);
+  }
+
   get turnCount(): number {
     return this.turns.length;
   }

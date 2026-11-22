@@ -39,6 +39,7 @@ export async function runDoctor(overrides: { model?: string } = {}): Promise<boo
   checks.push(checkShellSandbox(config));
   checks.push(...(await checkLlm(config.llm, config.agent.contextTokens)));
   checks.push(...checkChatApps(config));
+  if (config.mac.enabled) checks.push(checkMacTools(config));
   print();
   return checks.every((c) => c.status !== "fail");
 }
@@ -59,6 +60,19 @@ function checkChatApps(config: Config): Check[] {
     });
   }
   return checks;
+}
+
+/** Mac app tools need macOS; each app asks for Automation permission on first use. */
+function checkMacTools(config: Config): Check {
+  if (process.platform !== "darwin") {
+    return { status: "warn", label: "Mac app tools are enabled but this is not macOS", hint: "Set mac.enabled to false." };
+  }
+  const contacts = config.mac.mailContacts.length;
+  return {
+    status: "ok",
+    label: `Mac app tools on (Notes folder "${config.mac.notesFolder}", ${contacts} mail contact${contacts === 1 ? "" : "s"})`,
+    hint: "The first use of Notes, Mail or Calendar asks for permission (System Settings → Privacy & Security → Automation).",
+  };
 }
 
 /** run_shell refuses to run without a sandbox unless it is turned off. */

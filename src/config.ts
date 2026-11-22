@@ -18,7 +18,7 @@ export const ConfigSchema = z.object({
     // Space kept free for the model's reply.
     replyTokens: z.number().int().min(256).default(768),
     // I-9: max successful calls per tool per day; the panic button is separate.
-    budgets: z.record(z.string(), z.number().int().min(0)).default({ run_shell: 30, web_fetch: 60, write_file: 60 }),
+    budgets: z.record(z.string(), z.number().int().min(0)).default({ run_shell: 30, web_fetch: 60, write_file: 60, mail_draft: 20, notes_create: 30, notes_append: 30, calendar_add: 20 }),
     // Max LLM calls per user message, so a confused model can't loop forever.
     maxSteps: z.number().int().min(1).max(30).default(8),
   }).prefault({}),
@@ -35,6 +35,16 @@ export const ConfigSchema = z.object({
     shellSandbox: z.boolean().default(true),
     // Extra folders sandboxed commands may read, e.g. a tool installed under your home folder.
     shellReadPaths: z.array(z.string()).default([]),
+  }).prefault({}),
+  // Tools for your own Mac apps (Notes, Mail, Calendar). Off by default: they reach outside the workspace.
+  mac: z.object({
+    enabled: z.boolean().default(false),
+    // Notes are only created or changed in this folder (created on first use).
+    notesFolder: z.string().trim().min(1).default("MiniClaw"),
+    // People you email. A draft to anyone else is high risk and always asks.
+    mailContacts: z.array(z.email()).default([]),
+    // Calendar for new events; default: the first writable one.
+    calendar: z.string().optional(),
   }).prefault({}),
   gateway: z.object({
     // Localhost only by default; expose webhooks with a tunnel (ngrok) instead of opening the port.

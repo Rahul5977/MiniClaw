@@ -54,6 +54,12 @@ export function buildSystemPrompt({ identity, facts, tools, skills = [], memoryT
           "Never remember passwords, PINs or other secrets. Memories are saved only after the user confirms them.",
       );
     }
+    if (tools.some((t) => t.name === "mail_draft")) {
+      lines.push("You can draft emails but never send them: the user reviews the draft in Mail and presses Send.");
+    }
+    if (tools.some((t) => t.name.startsWith("notes_"))) {
+      lines.push("notes_* tools work on the user's Apple Notes app; read_file and write_file work on workspace files such as notes.txt.");
+    }
     if (skills.length > 0) {
       lines.push(
         "",

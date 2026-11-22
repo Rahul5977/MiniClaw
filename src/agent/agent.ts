@@ -79,7 +79,11 @@ export class Agent {
 
   async *run(session: Session, userText: string, signal: AbortSignal): AsyncGenerator<AgentEvent> {
     const { llm, tools, maxSteps, contextTokens, replyTokens } = this.deps;
-    const schemas = tools.schemas();
+    // Offer only the tools this request needs: always-on tools plus app tools the user's
+    // message (or the previous two) mentions.
+    const offered = tools.select([userText, ...session.recentUserTexts(2)]);
+    const offeredNames = offered.map((t) => t.name);
+    const schemas = tools.schemas(offered);
     const budget = contextTokens - replyTokens - toolSchemaTokens(schemas);
     const turn: TurnMessage[] = [{ role: "user", content: userText }];
     // Where untrusted content entered this turn; tools like remember record it (I-5, I-3).
@@ -109,7 +113,7 @@ export class Agent {
         // One-off hint after an empty reply; never saved to the conversation.
         let hint: string | undefined;
         if (nudged) {
-          hint = challenged && !announced ? CLAIM_NUDGE : NUDGE(tools.list().map((t) => t.name));
+          hint = challenged && !announced ? CLAIM_NUDGE : NUDGE(offeredNames);
           context.push({ role: "user", content: hint });
         }
         const stepStarted = performance.now();
@@ -126,7 +130,7 @@ export class Agent {
         // it then goes through the same checks as any other call.
         let textCall = false;
         if (calls.length === 0) {
-          const parsed = parseTextToolCall(text, tools.list().map((t) => t.name));
+          const parsed = parseTextToolCall(text, offeredNames);
           if (parsed) {
             calls = [{ id: `text_${step}`, ...parsed }];
             text = "";

@@ -22,6 +22,10 @@ import { maxLevel } from "./risk.ts";
 const DATA_ARGS: Record<string, string[]> = {
   write_file: ["content"],
   set_reminder: ["text"],
+  notes_create: ["title", "body"],
+  notes_append: ["text"],
+  mail_draft: ["subject", "body"],
+  calendar_add: ["title", "notes"],
 };
 /** Tools whose taint is handled elsewhere (remember: the memory inbox, I-5). */
 const EXEMPT = new Set(["remember"]);
@@ -87,7 +91,10 @@ export class TaintTracker {
   find(tool: string, args: unknown): Taint | null {
     if (EXEMPT.has(tool) || this.sources.length === 0 || !args || typeof args !== "object") return null;
     const data = DATA_ARGS[tool] ?? [];
-    const entries = Object.entries(args as Record<string, unknown>).filter(([, v]) => typeof v === "string") as [string, string][];
+    // Lists of strings (e.g. mail_draft's recipients) are checked item by item.
+    const entries = Object.entries(args as Record<string, unknown>).flatMap(([k, v]): [string, string][] =>
+      typeof v === "string" ? [[k, v]] : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => [k, x]) : [],
+    );
     entries.sort(([a], [b]) => Number(data.includes(a)) - Number(data.includes(b)));
 
     for (const [argument, value] of entries) {

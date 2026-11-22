@@ -42,6 +42,12 @@ export interface Tool<A = any> {
   changesState?: boolean;
   /** Rule-based risk assessment (no model involved) — see security/risk.ts. */
   assess(args: A, ctx: ToolContext): Risk | Promise<Risk>;
+  /**
+   * Tool selection: when set, the tool is offered to the model only if the user's recent
+   * messages match (e.g. /\bemail\b/ for the Mail tools). Tools without triggers are always
+   * offered. A short tool list keeps small models accurate and saves context.
+   */
+  triggers?: RegExp;
   /** What a plan step's "target" means for this tool, e.g. "file path" (I-2). */
   targetHint: string;
   /** Risk of a planned step, known only by its target (path, command or URL). Must yield the same scope as assess(). */
@@ -88,8 +94,13 @@ export class ToolRegistry {
     return [...this.tools.values()];
   }
 
-  schemas(): ToolSchema[] {
-    return this.list().map((tool) => {
+  /** The tools to offer for a request: those without triggers, plus those whose triggers match `texts`. */
+  select(texts: string[]): Tool[] {
+    return this.list().filter((tool) => !tool.triggers || texts.some((text) => tool.triggers!.test(text)));
+  }
+
+  schemas(tools: Tool[] = this.list()): ToolSchema[] {
+    return tools.map((tool) => {
       const { $schema: _, ...parameters } = z.toJSONSchema(tool.schema) as Record<string, unknown>;
       return { name: tool.name, description: tool.description, parameters };
     });

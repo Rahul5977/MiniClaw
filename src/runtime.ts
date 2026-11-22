@@ -22,6 +22,7 @@ import { loadSkills, type Skill, type SkillProblem } from "./skills/loader.ts";
 import { listDirTool, readFileTool, writeFileTool } from "./tools/files.ts";
 import { createRecallNotesTool, createRememberTool } from "./tools/memory.ts";
 import { createReminderTools } from "./tools/reminders.ts";
+import { createMacTools } from "./tools/mac.ts";
 import { createShellTool } from "./tools/shell.ts";
 import { createSkillTool } from "./tools/skills.ts";
 import { ToolRegistry } from "./tools/tool.ts";
@@ -83,6 +84,7 @@ export async function createRuntime(config: Config, llm: LLMProvider): Promise<R
     createRememberTool(inbox),
     createRecallNotesTool(notes),
     ...Object.values(createReminderTools(reminders)),
+    ...(config.mac.enabled ? createMacTools(config.mac) : []),
   ]);
   // Each skill becomes a tool named after it. A skill whose name clashes with a tool is skipped.
   for (const skill of [...skills]) {
