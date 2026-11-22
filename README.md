@@ -121,6 +121,19 @@ bun run chat                # start chatting
 
 Use another model for one session: `bun src/index.ts chat --model llama3.1:8b`
 
+### Live demo
+
+```bash
+bun run demo:live      # checks setup, loads the model, adds sample files, starts the gateway in the background
+bun run chat           # terminal channel, in a second tab (it shares the gateway's memory and approvals)
+demo/live.sh status    # is it running? prints the dashboard link
+demo/live.sh stop
+```
+
+The gateway keeps the Mac awake while it runs (`caffeinate`) and logs to `data/gateway.log`. The sample files
+include `email.txt`, which hides a prompt injection, for showing taint tracking (I-3). Existing files are never
+overwritten.
+
 ## What it can do
 
 ```
@@ -409,7 +422,7 @@ Example `miniclaw.config.json`:
 ## Development
 
 ```bash
-bun test               # 221 unit + integration tests (the agent loop is tested with a scripted fake LLM)
+bun test               # 257 unit + integration tests (the agent loop is tested with a scripted fake LLM)
 bun run typecheck      # TypeScript type check
 bun run coverage       # line coverage (97%)
 bun run eval:injection # prompt-injection evaluation (add --live for the real model)

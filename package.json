@@ -15,6 +15,7 @@
     "test": "bun test",
     "gateway": "bun src/index.ts gateway",
     "dashboard": "bun src/index.ts dashboard",
+    "demo:live": "./demo/live.sh",
     "coverage": "bun test --coverage",
     "eval:injection": "bun eval/injection/run.ts",
     "eval:tasks": "bun eval/tasks/run.ts"
