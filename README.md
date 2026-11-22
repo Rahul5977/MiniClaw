@@ -162,6 +162,7 @@ miniclaw › I created summary.md with two key points from notes.txt.
 | `recall_notes` | Read the daily log of a given day | low |
 | `set_reminder`, `list_reminders`, `cancel_reminder` | Reminders, one-off or daily/weekly | low |
 | *each skill* | Returns the skill's instructions (asks for consent on first use) | high once, then low |
+| Notes, Mail, Calendar | Optional tools for your Mac apps, see [Mac apps](#mac-apps-notes-mail-calendar) | low – high |
 
 ### Chat commands
 
@@ -290,6 +291,43 @@ Send a normal message to talk. Commands: `/help`, `/new`, `/stop`, `/undo [n]`, 
   This also works from the terminal. Daily budgets cap risky tools (defaults: 30 shell commands, 60 web fetches and
   60 file writes per day; change them with `agent.budgets`).
 
+## Mac apps: Notes, Mail, Calendar
+
+Off by default because these tools reach outside the workspace. Turn them on in `miniclaw.config.json`:
+
+```json
+{ "mac": { "enabled": true, "mailContacts": ["priya@example.com"], "notesFolder": "MiniClaw" } }
+```
+
+| Tool | What it does | Risk |
+|---|---|---|
+| `notes_search`, `notes_read` | Find and read your Apple Notes | medium (reads private notes) |
+| `notes_create`, `notes_append` | Write notes, **only inside the `MiniClaw` folder** | medium |
+| `mail_read_recent` | Newest emails: sender, subject, start of the text | medium |
+| `mail_draft` | Opens a draft in Mail. **It never sends**: you review it and press Send | medium for contacts, high for anyone else |
+| `calendar_list`, `calendar_add` | Upcoming events, add an event | low, medium |
+
+```
+you › Check my latest email and draft a reply to Priya saying I'll be there
+  ⚙ read 1 recent emails [medium]
+  ⚙ draft email to priya@example.com: "Re: Review meeting" [medium]
+    • opens an email draft to priya@example.com; nothing is sent until you press Send in Mail
+```
+
+The first use of each app asks for macOS permission (System Settings → Privacy & Security → Automation).
+
+**How they stay safe:**
+- **Least privilege per request.** App tools are offered only when your message mentions the app ("email", "note",
+  "calendar"…), and a call to any other app tool is blocked. If you ask about your email, an injected instruction
+  can't create notes or calendar events. This also keeps the tool list short, so a 7B model picks tools better.
+- **Everything read from an app is untrusted.** Emails, shared notes and invitations come from other people, so
+  taint tracking (I-3) flags any call that reuses their text, e.g. a recipient address copied from an email.
+  Addresses in `mailContacts` are trusted like your own words, so replying to a contact isn't flagged.
+- **No AppleScript injection.** The scripts are fixed; values are passed as one JSON argument after `--`. Without
+  that separator, `osascript` runs an argument such as `-e …` as more code.
+- **Undo can't reach apps.** Git checkpoints only cover the workspace, so app changes say "can't be undone with
+  /undo" in the approval prompt. Writes have daily budgets (20 drafts, 30 notes, 20 events by default).
+
 ## Dashboard
 
 `bun run gateway` prints a login link such as `📊 Dashboard: http://127.0.0.1:8787/?token=…`. Without chat apps,
@@ -397,8 +435,12 @@ Commands: `miniclaw skills` (list), `miniclaw skills revoke <name>` (ask again n
 ## Configuration
 
 > **Context window:** Ollama often runs models with a 4096-token window and silently drops anything longer.
-> MiniClaw fits everything into `agent.contextTokens` (default 4096). For longer conversations, start Ollama
-> with `OLLAMA_CONTEXT_LENGTH=8192` and set `contextTokens` to 8192. `bun run doctor` checks that they match.
+> MiniClaw fits everything into `agent.contextTokens` (default 4096). For longer conversations, use the same model
+> with a 16K window (no extra download, about 1 GB more RAM):
+> ```bash
+> ollama create qwen2.5:7b-16k -f models/qwen2.5-7b-16k.Modelfile
+> ```
+> then set `"llm": { "model": "qwen2.5:7b-16k" }` and `"agent": { "contextTokens": 16384 }`. `bun run doctor` checks that they match.
 
 
 Settings are read in this order (later ones win): defaults → `miniclaw.config.json` → `.env` → CLI flags.
@@ -422,11 +464,11 @@ Example `miniclaw.config.json`:
 ## Development
 
 ```bash
-bun test               # 257 unit + integration tests (the agent loop is tested with a scripted fake LLM)
+bun test               # 286 unit + integration tests (the agent loop is tested with a scripted fake LLM)
 bun run typecheck      # TypeScript type check
 bun run coverage       # line coverage (97%)
-bun run eval:injection # prompt-injection evaluation (add --live for the real model)
-bun run eval:tasks     # 30-task benchmark (-m <model>, -n <runs>)
+bun run eval:injection # prompt-injection evaluation, incl. email attacks (add --live for the real model)
+bun run eval:tasks     # 30-task benchmark (-m <model>, -n <runs>, --mac, --no-select, --context <tokens>)
 ```
 
 ```
@@ -449,6 +491,7 @@ src/
 ├── db/                    # SQLite: migrations, session store
 ├── memory/                # MEMORY.md facts, inbox (I-5), IDENTITY.md, daily notes
 ├── llm/                   # provider interface + OpenAI-compatible client (streaming tool calls)
+├── mac/                   # osascript runner and the fixed JXA scripts for Notes, Mail, Calendar
 ├── skills/                # SKILL.md loader, permission manifests (I-6), consent grants
 ├── security/
 │   ├── sandbox.ts         # workspace path checks
